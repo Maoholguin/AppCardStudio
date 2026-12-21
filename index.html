@@ -319,6 +319,7 @@ input[type=range]{width:100%;accent-color:var(--brand)}
 .bl .bl-list.board{max-width:1240px;display:block}
 .bl-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
 .bl-ver{display:inline-flex;align-items:center;flex:none;margin-left:6px;vertical-align:-2px}.bl-ver.claude{color:#d97757}.bl-ver.manual{color:var(--ok,#2e8b57)}.bl-ver .bl-vi{display:block}
+.bl-acts:not(.full) .bl-sec{display:none}
 .bl-rby{align-self:flex-start;margin:0 4px}.bl-rby button{padding:3px 9px;font-size:12px}
 .bl-col{background:var(--tint);border:1px solid var(--line);border-radius:var(--radius-card);padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .bl-colh{display:flex;align-items:center;gap:8px;padding:2px 4px 0}.bl-colh h3{margin:0;font-size:14.5px;font-weight:700}
@@ -7031,24 +7032,26 @@ function blCard(it){
   if(it.description) X.appendChild(el('span','bl-desc',it.description));
   const acts=el('div','bl-acts'); let paste=null;
   const showPaste=(toReady)=>{ if(paste){ paste.remove(); paste=null; return; } paste=blPasteBox(it,()=>{ paste.remove(); paste=null; },toReady===true); X.appendChild(paste); paste.querySelector('input').focus(); };
+  const P=[], SC=[];   // P: always visible (max 2) · SC: only when the card is expanded
+  const linkBtn=(u)=>blLinkBtn(u,tr('Link'),tr('Abrir el enlace original de la app'));
+  const cardBtn=()=>blBtn('primary',BLI.card,tr('Card'),()=>blMakeCard(it));
+  const addBtn=()=>blBtn('',BLI.link,tr('Añadir página de AlternativeTo'),()=>showPaste());
+  const searchBtn=()=>{ const sr=el('a','btn sm'); sr.href='https://alternativeto.net/browse/search/?q='+encodeURIComponent(it.name)+'#acs-check='+encodeURIComponent(it.key); sr.target='_blank'; sr.rel='noopener'; sr.title=tr('Buscar en AlternativeTo y comprobar si es la misma app'); sr.innerHTML=archIcon(BLI.search)+'<span>'+tr('Buscar en AlternativeTo')+'</span>';
+    sr.addEventListener('click',()=>{ toast(tr('En la pestaña nueva, haz clic en el marcador «Comprobar Backlog»: compara y te devuelve el resultado.'),6000); }); return sr; };
   const markBtn=()=>blBtn('',archIcon('<path d="m5 12 5 5 9-10"/>'),tr('Marcar lista'),()=>{ const c1=a.s==='maybe'&&a.cand&&a.cand.length===1?a.cand[0]:null, lk=a.link||(c1&&c1.link)||''; if(lk) blMarkReady(it.key,lk,a.name||(c1&&c1.name)||''); else showPaste(true); });
   if(col==='found'||col==='missing') blAiLine(X,a,a.src==='ai');
   if(col==='ready'){
     if(a.note) X.appendChild(el('span','bl-note',a.note));
-    if(it.url) acts.appendChild(blLinkBtn(it.url,tr('Link'),tr('Abrir el enlace original de la app')));
-    if(a.post) acts.appendChild(blLinkBtn(a.post,tr('Ver post')));
-    if(a.link){ acts.appendChild(blAltBtn(a.link)); acts.appendChild(blBtn('primary',BLI.card,tr('Card'),()=>blMakeCard(it))); }
-    acts.appendChild(blBtn('',BLI.undo,tr('Devolver'),()=>blReturn(it.key)));
+    const src=a.post||it.url;   // the post it came from and the saved link are the same thing: one «Link» button
+    if(a.link){ P.push(cardBtn(),blAltBtn(a.link)); if(src) SC.push(linkBtn(src)); }
+    else if(src) P.push(linkBtn(src));
+    SC.push(blBtn('',BLI.undo,tr('Devolver'),()=>blReturn(it.key)));
   } else if(col==='found'){
-    if(it.url) acts.appendChild(blLinkBtn(it.url,tr('Link'),tr('Abrir el enlace original de la app')));
-    if(a.link){
-      acts.appendChild(blAltBtn(a.link,a.why));
-      acts.appendChild(blBtn('primary',BLI.card,tr('Card'),()=>blMakeCard(it)));
-    } else { X.appendChild(el('span','bl-note',tr('Pega su enlace de AlternativeTo.'))); acts.appendChild(blBtn('',BLI.link,tr('Añadir página de AlternativeTo'),showPaste)); }
+    if(a.link){ P.push(cardBtn(),blAltBtn(a.link,a.why)); if(it.url) SC.push(linkBtn(it.url)); }
+    else { X.appendChild(el('span','bl-note',tr('Pega su enlace de AlternativeTo.'))); P.push(addBtn()); if(it.url) P.push(linkBtn(it.url)); }
   } else if(col==='missing'){
     X.appendChild(el('span','bl-note',tr('Añádela en AlternativeTo y pega su enlace.')));
-    if(it.url) acts.appendChild(blLinkBtn(it.url,tr('Link'),tr('Abrir el enlace original de la app')));
-    acts.appendChild(blBtn('',BLI.link,tr('Añadir página de AlternativeTo'),showPaste));
+    P.push(addBtn()); if(it.url) P.push(linkBtn(it.url));
   } else {
     if(!(a.s==='maybe'&&a.cand&&a.cand.length)){ X.appendChild(el('span','bl-note',tr('Aún sin comprobar en AlternativeTo.'))); if(a.ai) aiX().appendChild(el('span','bl-why',tr('La IA no encontró una página.')+(a.ai.why?' '+a.ai.why:''))); blAiLine(aiX(),a,false); blAiButtons(aiX(),it,false); }
     if(a.s==='maybe'&&a.cand&&a.cand.length){
@@ -7061,12 +7064,11 @@ function blCard(it){
       if(a.ai&&!a.sug) aiX().appendChild(el('span','bl-why',tr('La IA no encontró una clara.')+(a.ai.why?' '+a.ai.why:'')));
       blAiLine(aiX(),a,false); blAiButtons(aiX(),it,true);
     }
-    if(it.url) acts.appendChild(blLinkBtn(it.url,tr('Link'),tr('Abrir el enlace original de la app')));
-    const sr=el('a','btn sm'); sr.href='https://alternativeto.net/browse/search/?q='+encodeURIComponent(it.name)+'#acs-check='+encodeURIComponent(it.key); sr.target='_blank'; sr.rel='noopener'; sr.title=tr('Buscar en AlternativeTo y comprobar si es la misma app'); sr.innerHTML=archIcon(BLI.search)+'<span>'+tr('Buscar en AlternativeTo')+'</span>';
-    sr.addEventListener('click',()=>{ toast(tr('En la pestaña nueva, haz clic en el marcador «Comprobar Backlog»: compara y te devuelve el resultado.'),6000); }); acts.appendChild(sr);
-    acts.appendChild(blBtn('',BLI.link,tr('Añadir página de AlternativeTo'),showPaste));
+    P.push(searchBtn()); if(it.url) P.push(linkBtn(it.url));
+    SC.push(addBtn());
   }
-  if(col!=='ready') acts.appendChild(markBtn());
+  if(col!=='ready') SC.push(markBtn());
+  P.slice(0,2).forEach(b=>acts.appendChild(b)); P.slice(2).concat(SC).forEach(b=>{ b.classList.add('bl-sec'); acts.appendChild(b); });
   blIcoTitles(acts); hd.appendChild(acts); hd.appendChild(blChev(r,it.key,acts,hd,X)); r.appendChild(hd);
   if(AIS) X.appendChild(AIS); const dl=el('div','bl-xdel'); dl.appendChild(blDelBtn(it)); X.appendChild(dl); r.appendChild(X); return r;
 }
